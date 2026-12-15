@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-iso3166-grd
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.grdmarketentrycompliance.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-iso3166-grd")
+  (:iri-base "https://itonami.cloud/ns/grd-market-entry-compliance#")
+
+  (class :grd-market-entry-compliance/ProcurementRegistration
+    (:extends [:kotoba/Resource])
+    (:implements [:grd-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :grd-market-entry-compliance/entityId)
+    (:required [:grd-market-entry-compliance/entityId :grd-market-entry-compliance/registrationNumber :grd-market-entry-compliance/filingDate :grd-market-entry-compliance/status :grd-market-entry-compliance/validityPeriodMonths :grd-market-entry-compliance/isRenewable])
+    (:invariant "A procurement registration must have a valid registration number and cannot be renewed if status is suspended.")
+    (:meaning "fact-store"))
+
+  (class :grd-market-entry-compliance/TaxRegistration
+    (:extends [:kotoba/Resource])
+    (:implements [:grd-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :grd-market-entry-compliance/entityId)
+    (:required [:grd-market-entry-compliance/entityId :grd-market-entry-compliance/tinNumber :grd-market-entry-compliance/registrationDate :grd-market-entry-compliance/taxCategory :grd-market-entry-compliance/annualRevenueBand :grd-market-entry-compliance/isVatRegistered])
+    (:invariant "Phases must be completed in sequence order; a phase cannot be marked completed unless all prior phases are completed.")
+    (:meaning "fact-store"))
+
+  (class :grd-market-entry-compliance/BusinessLicense
+    (:extends [:kotoba/Resource])
+    (:implements [:grd-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :grd-market-entry-compliance/entityId)
+    (:required [:grd-market-entry-compliance/entityId :grd-market-entry-compliance/licenseNumber :grd-market-entry-compliance/issueDate :grd-market-entry-compliance/expiryDate :grd-market-entry-compliance/businessActivityCode :grd-market-entry-compliance/annualFeeAmount])
+    (:invariant "An obligation with severity mandatory must be fulfilled before the associated phase can be marked completed.")
+    (:meaning "fact-store"))
+
+  (class :grd-market-entry-compliance/ComplianceObligation
+    (:extends [:kotoba/Resource])
+    (:implements [:grd-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :grd-market-entry-compliance/entityId)
+    (:required [:grd-market-entry-compliance/entityId :grd-market-entry-compliance/obligationCode :grd-market-entry-compliance/statutoryReference :grd-market-entry-compliance/deadline :grd-market-entry-compliance/severity :grd-market-entry-compliance/isFulfilled])
+    (:invariant "A governance directive of type restriction must be enforced before any action in the target phase is permitted.")
+    (:meaning "fact-store"))
+
+  (class :grd-market-entry-compliance/MarketEntryPhase
+    (:extends [:kotoba/Resource])
+    (:implements [:grd-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :grd-market-entry-compliance/entityId)
+    (:required [:grd-market-entry-compliance/entityId :grd-market-entry-compliance/phaseName :grd-market-entry-compliance/sequenceOrder :grd-market-entry-compliance/estimatedDurationDays :grd-market-entry-compliance/startedAt :grd-market-entry-compliance/isCompleted])
+    (:invariant "A business license cannot be issued unless the entity has an active tax registration with a valid TIN.")
+    (:meaning "fact-store"))
+
+  (class :grd-market-entry-compliance/GovernanceDirective
+    (:extends [:kotoba/Resource])
+    (:implements [:grd-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :grd-market-entry-compliance/entityId)
+    (:required [:grd-market-entry-compliance/entityId :grd-market-entry-compliance/directiveCode :grd-market-entry-compliance/directiveType :grd-market-entry-compliance/issuedAt :grd-market-entry-compliance/appliesToPhase :grd-market-entry-compliance/isEnforced])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A directive issued by the Market-Entry Compliance Governor to guide or constrain operator behavior."))
+
+  (relation :grd-market-entry-compliance/procurementRegistrationHasObligation
+    (:from :grd-market-entry-compliance/ProcurementRegistration)
+    (:to :grd-market-entry-compliance/ComplianceObligation)
+    (:foreign-key :grd-market-entry-compliance/entityId))
+
+  (relation :grd-market-entry-compliance/taxRegistrationSupportsLicense
+    (:from :grd-market-entry-compliance/TaxRegistration)
+    (:to :grd-market-entry-compliance/BusinessLicense)
+    (:foreign-key :grd-market-entry-compliance/entityId))
+
+  (relation :grd-market-entry-compliance/marketEntryPhaseContainsObligation
+    (:from :grd-market-entry-compliance/MarketEntryPhase)
+    (:to :grd-market-entry-compliance/ComplianceObligation)
+    (:foreign-key :grd-market-entry-compliance/entityId))
+
+  (relation :grd-market-entry-compliance/governanceDirectiveAppliesToPhase
+    (:from :grd-market-entry-compliance/GovernanceDirective)
+    (:to :grd-market-entry-compliance/MarketEntryPhase)
+    (:foreign-key :grd-market-entry-compliance/entityId))
+
+  (relation :grd-market-entry-compliance/businessLicenseRequiresTaxRegistration
+    (:from :grd-market-entry-compliance/BusinessLicense)
+    (:to :grd-market-entry-compliance/TaxRegistration)
+    (:foreign-key :grd-market-entry-compliance/entityId))
+
+  (action :grd-market-entry-compliance/file-procurement-registration
+    (:target :grd-market-entry-compliance/ProcurementRegistration)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Initiate a new procurement registration filing with the Central Procurement Unit and set status to pending."))
+
+  (action :grd-market-entry-compliance/renew-business-license
+    (:target :grd-market-entry-compliance/BusinessLicense)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Renew an expiring business license by updating the expiry date and recalculating the annual fee."))
+
+  (action :grd-market-entry-compliance/fulfill-compliance-obligation
+    (:target :grd-market-entry-compliance/ComplianceObligation)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Mark a compliance obligation as fulfilled and record the completion timestamp."))
+
+  (action :grd-market-entry-compliance/advance-market-entry-phase
+    (:target :grd-market-entry-compliance/MarketEntryPhase)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Mark the current market-entry phase as completed and transition to the next phase in sequence."))
+
+  (action :grd-market-entry-compliance/issue-governance-directive
+    (:target :grd-market-entry-compliance/GovernanceDirective)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Issue a new governance directive from the Compliance Governor targeting a specific market-entry phase."))
+
+)
